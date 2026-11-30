@@ -8,6 +8,7 @@ import 'package:tasks_order/domain/model/day_override.dart';
 import 'package:tasks_order/domain/model/local_date.dart';
 import 'package:tasks_order/domain/model/settings.dart';
 import 'package:tasks_order/domain/model/task.dart';
+import 'package:tasks_order/domain/repository/waiting_repository.dart';
 
 void main() {
   final friday = LocalDate(2026, 11, 13);
@@ -36,6 +37,7 @@ void main() {
           dayOverridesProvider.overrideWith(
             (ref) => Stream.value(const <LocalDate, DayOverride>{}),
           ),
+          waitingRepositoryProvider.overrideWithValue(_FakeWaiting()),
         ],
       );
       body(async, container, settings);
@@ -180,4 +182,24 @@ void main() {
       expect(plan.days.first.entries.single.taskId, 'a');
     });
   });
+}
+
+/// The day rollover pass of turns by waiting (D24) without a store: it only
+/// records the processed day.
+class _FakeWaiting implements WaitingRepository {
+  final _asOf = StreamController<LocalDate?>.broadcast();
+  LocalDate? _current;
+
+  @override
+  Stream<LocalDate?> watchAgingAsOf() => Stream.multi((listener) {
+    listener.add(_current);
+    final changes = _asOf.stream.listen(listener.add);
+    listener.onCancel = changes.cancel;
+  });
+
+  @override
+  Future<void> rollover(LocalDate today) async {
+    _current = today;
+    _asOf.add(today);
+  }
 }

@@ -1,7 +1,7 @@
 ---
 tags: [data-model]
 created: 2026-11-12
-updated: 2026-11-20
+updated: 2026-11-30
 ---
 # 03 Data Model
 
@@ -21,6 +21,7 @@ updated: 2026-11-20
 | `pinnedDate` | `LocalDate?` | manual "do it on this day"; placed whatever the capacity; a pin in the past behaves as today |
 | `notBefore` | `LocalDate?` | release date: the planner does not place the task before this day (T-703; ignored until then). Set by the app for the next instance of a series (D20) and by hand in the editor ("Not before", T-714). A pin beats it (the card then shows no "From"); a due date before it is refused by the editor |
 | `allowedWeekdays` | `Set<int>?` | D23, ADR-25; T-1001, schema 6; the "Days" row of the editor (T-1005). The days of the week the task may be planned on: 0..6, Monday = 0; `null` = any day. Never empty and never all seven (the editor stores `null` for both). The planner places the task only on such a day; a pin beats it, a pin in the past means the nearest allowed day. Copied to the successor of a repeating task. See "Allowed days" in [[04 Planner Algorithm]] |
+| `waitingSince` | `LocalDate?` | D24, ADR-26; T-1201, schema 7. The day the task started waiting for a place on today's list: the planning day of its creation (quick add, editor, successor of a series), then the day after each day it was on today's list (the day rollover pass). `null` reads as today; the first pass fills it. Edits never touch it; the successor does not copy it. See "Turns by waiting" in [[04 Planner Algorithm]] |
 | `recurrence` | `Recurrence?` | repeat rule (D20, schema 3); `null` = an ordinary task. The same for every instance of a series |
 | `seriesId` | `String?` | id of the first task of the series; ties the done instances, the active one and the Trash together. Stays when the rule is removed |
 | `occurrenceDate` | `LocalDate?` | the date of this instance in its series. Set with the rule; a one-off move of the pin or the due date does not change it, so the schedule does not shift |
@@ -32,7 +33,7 @@ updated: 2026-11-20
 | `completedPlanDate` | `LocalDate?` | set at completion: the day the plan had the task on at that moment (T-907, D22, schema 4); null for a task the plan had not placed (Later) and for completions stored before schema 4. The Plan keeps the done task at the end of that day until the day is past (`Planner.keptOnDay`); the day's slot is planned again. Not a capacity input: D19 still counts only `completedOnPlan`. Cleared by uncomplete |
 | `deletedAt` | `DateTime?` (UTC) | soft delete = Trash (D14) and sync tombstone (D12); deleted rows are filtered out of every query except Trash; purged after 30 days |
 
-Invariants: `1 <= priority <= 10`; `completedAt != null` iff `status == done`; `focusedAt != null` iff `isFocused`; `completedOnPlan` and `completedPlanDate` only when `status == done`; `deletedAt == null` for every task the UI shows outside Trash. With D20: `recurrence != null` implies `seriesId != null` and `occurrenceDate != null`; a series has at most one instance that is active, not deleted and carries a rule (kept by the repository, not by `Task`). With D21: `weight >= 1`; the successor of a recurring task copies it. With D23: `allowedWeekdays` is `null` or holds 1..6 values within 0..6; the successor copies it.
+Invariants: `1 <= priority <= 10`; `completedAt != null` iff `status == done`; `focusedAt != null` iff `isFocused`; `completedOnPlan` and `completedPlanDate` only when `status == done`; `deletedAt == null` for every task the UI shows outside Trash. With D20: `recurrence != null` implies `seriesId != null` and `occurrenceDate != null`; a series has at most one instance that is active, not deleted and carries a rule (kept by the repository, not by `Task`). With D21: `weight >= 1`; the successor of a recurring task copies it. With D23: `allowedWeekdays` is `null` or holds 1..6 values within 0..6; the successor copies it. With D24: the successor gets `waitingSince` = the day it is made.
 
 ### Recurrence (value object, D20, T-701)
 Two kinds, a sealed class in `lib/domain/model/recurrence.dart` (`IntervalRecurrence`, `WeekdaysRecurrence`; not `freezed`, so the factories refuse a broken rule with `ArgumentError` also in a release build, where assertions are off):
@@ -83,7 +84,7 @@ Sync-readiness (D12): `id` is a UUID, every write bumps `updatedAt`, delete is s
 | `focusVisibleLimit` | `int` | 3 | how many tasks the Focus strip shows at once (D17) |
 | `dayStartHour` | `int` | 0 | 0..23; "today" rolls over at this hour (D15) |
 
-Planning settings above would sync per user in the future. **Device settings** stay local in a separate `DeviceSettings` object (SharedPreferences), so the two never mix (D12):
+Planning settings above would sync per user in the future. The settings row also holds `aging_as_of` (D24, schema 7): the day the waiting of the tasks is processed up to by the day rollover pass; null before the first pass. It is not part of the domain `Settings`: `WaitingRepository` reads and writes it, and `SettingsRepository.save` leaves it alone. **Device settings** stay local in a separate `DeviceSettings` object (SharedPreferences), so the two never mix (D12):
 
 | Field | Type | Default | Notes |
 |-------|------|---------|-------|
@@ -107,7 +108,7 @@ Not a store of the plan: a copy the Android widget reads because it cannot compu
 }
 ```
 
-Seven days from today. Texts are in the app's language. `lines` holds at most 8 entries, the last one "+N more" when there are more tasks; `dots` (format 2, T-1107) has one entry per line, the ARGB colour of the task's priority on the scale of the settings (`PriorityLabels.color`), and `null` for "+N more" (the widget draws a grey dot for it, and for a cache of format 1); `empty` is set only when `lines` is empty ("All done for today", "Rest day" or "Nothing planned for today"). The widget shows the entry whose `date` is the current plan day and `stale` when there is none. A change of the format raises `format`.
+Seven days from today: today as planned, each later day as the app will show it then if nothing more is done (`daysIfUntouched`, D24; not the forecast of the Plan screen, which takes every placed task as done), so the widget does not change when the app is opened on a new day. The morning notification takes its days from the same source (`untouchedPlanProvider`). Texts are in the app's language. `lines` holds at most 8 entries, the last one "+N more" when there are more tasks; `dots` (format 2, T-1107) has one entry per line, the ARGB colour of the task's priority on the scale of the settings (`PriorityLabels.color`), and `null` for "+N more" (the widget draws a grey dot for it, and for a cache of format 1); `empty` is set only when `lines` is empty ("All done for today", "Rest day" or "Nothing planned for today"). The widget shows the entry whose `date` is the current plan day and `stale` when there is none. A change of the format raises `format`.
 
 ### DayOverride
 | Field | Type | Notes |
@@ -173,6 +174,7 @@ CREATE TABLE tasks (
   pinned_date   TEXT,
   not_before    TEXT,
   allowed_weekdays TEXT,          -- schema 6: JSON array of weekdays (Monday = 0), e.g. '[3,4]', or NULL = any day (D23)
+  waiting_since TEXT,             -- schema 7: 'yyyy-MM-dd', waits for a place since (D24); NULL until the first pass
   recurrence    TEXT,             -- schema 3: JSON repeat rule or NULL (D20)
   series_id     TEXT,             -- schema 3: id of the first task of the series
   occurrence_date TEXT,           -- schema 3: 'yyyy-MM-dd', date of this instance in the series
@@ -198,6 +200,7 @@ CREATE TABLE settings (
   urgency_near_days           INTEGER NOT NULL DEFAULT 2,
   focus_visible_limit         INTEGER NOT NULL DEFAULT 3,
   day_start_hour              INTEGER NOT NULL DEFAULT 0,
+  aging_as_of                 TEXT,             -- schema 7: 'yyyy-MM-dd', rollover pass done up to (D24)
   updated_at                  INTEGER NOT NULL
 );
 
@@ -209,12 +212,13 @@ CREATE TABLE day_overrides (
   deleted_at  INTEGER
 );
 ```
-The code is at schema version 6 (snapshots: `drift_schemas/drift_schema_v1.json` … `drift_schema_v6.json`; v1 and v2 have the same tables). Migrations are handled by drift `MigrationStrategy` and tested in `test/data/database_schema_test.dart` with drift's `SchemaVerifier` on the helpers in `test/data/generated_migrations/`. After a schema change: `dart run drift_dev schema dump lib/data/db/database.dart drift_schemas/`, then `dart run drift_dev schema generate drift_schemas/ test/data/generated_migrations/`.
+The code is at schema version 7 (snapshots: `drift_schemas/drift_schema_v1.json` … `drift_schema_v7.json`; v1 and v2 have the same tables). Migrations are handled by drift `MigrationStrategy` and tested in `test/data/database_schema_test.dart` with drift's `SchemaVerifier` on the helpers in `test/data/generated_migrations/`. After a schema change: `dart run drift_dev schema dump lib/data/db/database.dart drift_schemas/`, then `dart run drift_dev schema generate drift_schemas/ test/data/generated_migrations/`.
 - 1 → 2 (ADR-17): `tasks.priority` was the position in the scale of the settings, `1..priority_scale`; it becomes the level at that position (`PriorityLabels.fromPosition`): scale 5 → 2, 3, 5, 7, 8; scale 3 → 2, 5, 7; scale 10 unchanged. A value past either end becomes that end. `updated_at` stays.
 - 2 → 3 (D20, ADR-18; T-705): three nullable columns on `tasks` (`recurrence`, `series_id`, `occurrence_date`) and the index `idx_tasks_series`. No row changes: every existing task is an ordinary one. `not_before` is in the table since schema 1 and only starts to be used. New snapshot `drift_schema_v3.json`.
 - 3 → 4 (T-907, D22, ADR-23): `tasks.completed_plan_date TEXT` (nullable). No row changes: a completion stored before does not know its plan day, and one from today's list still shows on the day it was done (`completedOnPlan`). New snapshot `drift_schema_v4.json`.
 - 4 → 5 (D21, ADR-19; T-804): `tasks.weight INTEGER NOT NULL DEFAULT 2`. Every existing task becomes a normal one, so the plan does not change. New snapshot `drift_schema_v5.json`. (Planned as 3 → 4; M9 came first, owner 2026-11-15.)
 - 5 → 6 (D23, ADR-25; T-1004): `tasks.allowed_weekdays TEXT` (nullable; a JSON array of weekdays in ascending order, e.g. `[3,4]`, `WeekdaySetConverter`). No row changes: every existing task may be planned on any day. New snapshot `drift_schema_v6.json`.
+- 6 → 7 (D24, ADR-26; T-1202): `tasks.waiting_since TEXT` and `settings.aging_as_of TEXT` (both nullable). The migration changes no rows (it knows neither the clock nor the day start); the first day rollover pass after it sets every active task waiting since that day and `aging_as_of` to it, not `created_at`, or every old task would jump to the top. New snapshot `drift_schema_v7.json`.
 
 The `settings` row is seeded when the database is created, with the column defaults and `updated_at = 0`: the epoch marks a row the user never changed, so it loses any last-write-wins merge. Drift row classes are named `TaskRow`, `SettingsRow`, `DayOverrideRow`; they stay inside `lib/data`.
 
@@ -246,6 +250,11 @@ abstract interface class SettingsRepository {
   Stream<Settings> watch();                      // defaults when nothing is stored
   Future<void> save(Settings settings, DateTime now);
 }
+abstract interface class WaitingRepository {         // D24, ADR-26
+  Stream<LocalDate?> watchAgingAsOf();           // settings.aging_as_of
+  Future<void> rollover(LocalDate today);        // WaitingRollover.replay + writes, one transaction;
+                                                 // waitingSince only, updatedAt stays
+}
 abstract interface class DayOverrideRepository {
   Stream<Map<LocalDate, DayOverride>> watchAll();
   Future<void> upsert(DayOverride override, DateTime now);
@@ -257,13 +266,14 @@ abstract interface class DeviceSettingsRepository { // SharedPreferences, never 
 }
 ```
 
-## Backup format (version 6)
+## Backup format (version 7)
 One JSON file, `tasksorder-backup-<yyyy-MM-dd>.json`, written and read by `BackupCodec` (ADR-16 in [[02 Architecture]]):
 ```json
 {
   "app": "TasksOrder",
-  "version": 6,
+  "version": 7,
   "exportedAt": "2026-11-14T00:28:44.345Z",
+  "agingAsOf": "2026-11-14",
   "settings": { "priorityScale": 5, "weeklyCapacity": [1,1,1,1,1,3,0], "maxOverflowPerDay": 1,
                 "planningHorizonDays": 90, "urgencySoonDays": 7, "urgencyNearDays": 2,
                 "focusVisibleLimit": 3, "dayStartHour": 0 },
@@ -272,12 +282,12 @@ One JSON file, `tasksorder-backup-<yyyy-MM-dd>.json`, written and read by `Backu
   "dayOverrides": [ { "date": "2026-12-25", "capacity": 0, "note": "holiday" } ]
 }
 ```
-- Task fields are those of the `Task` table above; a field without a value is left out (`notes`, `dueDate`, `focusedAt`, `pinnedDate`, `notBefore`, `completedAt`, `deletedAt`, `recurrence`, `seriesId`, `occurrenceDate`, `completedPlanDate`, `allowedWeekdays`), and so is `weight` when it is 2. `status` is `active` or `done`; `recurrence` is the JSON object shown under Recurrence.
+- Task fields are those of the `Task` table above; a field without a value is left out (`notes`, `dueDate`, `focusedAt`, `pinnedDate`, `notBefore`, `completedAt`, `deletedAt`, `recurrence`, `seriesId`, `occurrenceDate`, `completedPlanDate`, `allowedWeekdays`, `waitingSince`), and so is `weight` when it is 2. `agingAsOf` (D24) is the day of the rollover pass; left out when empty. `status` is `active` or `done`; `recurrence` is the JSON object shown under Recurrence.
 - Instants are ISO-8601 UTC text, calendar days `yyyy-MM-dd`. `priority` is the level 1..10.
 - `tasks` holds the Trash too (`deletedAt`); `dayOverrides` only the ones in force. Device settings are not in the file.
-- Reading checks the invariants of `Task`, `Recurrence` and `Settings` (a rule comes with `seriesId` and `occurrenceDate`; no series has two active instances with a rule outside the Trash; `completedPlanDate` only on a done task; `weight >= 1`; `allowedWeekdays` non-empty, within 0..6, no repeats, all seven read as none). A file that breaks them, or with a `version` above 6, is refused and nothing changes. A priority outside 1..10 is moved to the nearest end. Unknown fields are ignored.
-- Restore replaces everything after a confirmation (`BackupRepository.replaceAll`, one transaction). Tasks keep their timestamps.
-- Older files are read: 1 (priority = position in the file's scale, converted as schema 1 → 2 does), 2, 3 (+ recurrence, T-706), 4 (+ `completedPlanDate`, T-907), 5 (+ `weight`, T-804). Each new field raised the version because an older app ignores unknown fields and would silently drop it; with a higher version it refuses the file.
+- Reading checks the invariants of `Task`, `Recurrence` and `Settings` (a rule comes with `seriesId` and `occurrenceDate`; no series has two active instances with a rule outside the Trash; `completedPlanDate` only on a done task; `weight >= 1`; `allowedWeekdays` non-empty, within 0..6, no repeats, all seven read as none). A file that breaks them, or with a `version` above 7, is refused and nothing changes. A priority outside 1..10 is moved to the nearest end. Unknown fields are ignored.
+- Restore replaces everything after a confirmation (`BackupRepository.replaceAll`, one transaction). Tasks keep their timestamps and `waitingSince`; `aging_as_of` takes the file's `agingAsOf`, so the day rollover pass replays the days since the backup.
+- Older files are read: 1 (priority = position in the file's scale, converted as schema 1 → 2 does), 2, 3 (+ recurrence, T-706), 4 (+ `completedPlanDate`, T-907), 5 (+ `weight`, T-804), 6 (+ `allowedWeekdays`, T-1004). A file before 7 has no `agingAsOf`: the pass after the restore sets every active task waiting since that day. Each new field raised the version because an older app ignores unknown fields and would silently drop it; with a higher version it refuses the file.
 
 ```dart
 abstract interface class BackupRepository {

@@ -26,8 +26,12 @@ class DriftBackupRepository implements BackupRepository {
               ..where((t) => t.deletedAt.isNull())
               ..orderBy([(t) => OrderingTerm.asc(t.date)]))
             .get();
+    final settingsRow = await (_db.select(
+      _db.settingsTable,
+    )..where((t) => t.id.equals(1))).getSingleOrNull();
     return Backup(
       exportedAt: now.toUtc(),
+      agingAsOf: settingsRow?.agingAsOf,
       settings: await DriftSettingsRepository(_db).watch().first,
       tasks: [for (final row in tasks) row.toDomain()],
       dayOverrides: [
@@ -58,5 +62,9 @@ class DriftBackupRepository implements BackupRepository {
               );
         }
         await DriftSettingsRepository(_db).save(backup.settings, now);
+        // The tasks wait as in the file; without `agingAsOf` (a file before
+        // version 7) the day rollover pass starts them waiting today (D24).
+        await (_db.update(_db.settingsTable)..where((t) => t.id.equals(1)))
+            .write(SettingsTableCompanion(agingAsOf: Value(backup.agingAsOf)));
       });
 }

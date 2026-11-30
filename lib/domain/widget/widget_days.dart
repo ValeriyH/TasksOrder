@@ -60,7 +60,8 @@ final class WidgetDay {
 /// The widget cannot compute the plan (D2), so the app hands it a cache of
 /// the coming days and the widget picks the current one by itself; that way
 /// it turns to the next day at the day start without the app. The days after
-/// today are a forecast, as for the morning notification (ADR-20).
+/// today come from `daysIfUntouched`: what the app will show then if nothing
+/// more is done (D24), as for the morning notification (ADR-20).
 ///
 /// [doneToday] is the number of completions from today's list
 /// (`Planner.countCompletedToday`); [scale] is the priority scale of the

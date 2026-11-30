@@ -165,6 +165,16 @@ void main() {
       );
     });
 
+    test('waits from the day it is made, not from the predecessor (D24)', () {
+      final t = recurring(monthly).copyWith(waitingSince: d(2026, 10, 1));
+
+      expect(t.successor(now: doneAt, today: today).waitingSince, today);
+      expect(
+        t.successor(now: doneAt, today: today, skipped: true).waitingSince,
+        today,
+      );
+    });
+
     test('the successor id is the same on every call and every device', () {
       final t = recurring(monthly);
 

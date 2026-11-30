@@ -6,6 +6,11 @@ created: 2026-11-14
 
 Versions of the app as in `version:` of `pubspec.yaml` (`name+build`). The build number grows with every APK installed over an older one (ADR-15).
 
+## 0.9.0+18 — 2026-11-30 (M12)
+- **Turns by waiting** (D24, ADR-26): a task waiting for its day rises one level for every day it waits, so important tasks that keep coming no longer push a low one back for ever: a Low task gets ahead of a High one after waiting 4 days longer. A task that was on today's list starts again from its own level the next day, done or not, so one task left undone makes room for the others now and then instead of holding the day. Catastrophic tasks never wait and always go first. Pins, deadlines and Focus work as before; editing a task keeps its waiting.
+- **The widget and the morning notification** show each coming day as the app will show it then if nothing more is done (a task left undone today is still there tomorrow), so the widget no longer changes when the app is opened on a new day.
+- Database schema 7 and backup format 7 (`waitingSince`, `agingAsOf`). After the update every task waits from that day, so the plan starts as it was. A backup of 0.9 cannot be read by 0.8; an older backup is read with every task waiting from the day of the restore.
+
 ## 0.8.1+16 — 2026-11-20 (T-1105 … T-1107)
 - **Notes on the card**: a task with notes shows their first line on its card, above the due date (also a coming repeat in the Plan). A tap opens the whole text, which can be selected and copied; another tap closes it. It does not open the task menu.
 - **The editor** has a new order: title, notes, priority, size, Focus, "Do on this day", Not before, due date, Days, Repeat. The line that says what a field does is small and quiet everywhere, as under Size. The last row (Repeat) is no longer hidden under the system navigation.

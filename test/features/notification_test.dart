@@ -59,13 +59,21 @@ void main() {
     final preferences = await SharedPreferences.getInstance();
     expect(preferences.getInt(timeKey), 8 * 60);
     expect(find.textContaining('8:00'), findsOneWidget);
-    // Friday 08:00 is past; Saturday has b, c and d; Sunday is a rest day
-    // and nothing is left for the days after it.
-    final pending = app.notifications.pending.single;
+    // Friday 08:00 is past; Saturday has b, c and d; Sunday is a rest day.
+    // The days are what the app will show if nothing more is done (D24): a,
+    // left on Friday's list, and the rest come back on the working days.
+    final pending = app.notifications.pending.first;
     expect(pending.id, 20261114);
     expect(pending.at, DateTime(2026, 11, 14, 8));
     expect(pending.title, 'Today: 3 tasks');
     expect(pending.lines, ['Task b', 'Task c', 'Task d']);
+    expect(app.notifications.pending.map((n) => n.lines), [
+      ['Task b', 'Task c', 'Task d'],
+      ['Task a'],
+      ['Task b'],
+      ['Task c'],
+      ['Task d'],
+    ]);
   });
 
   testWidgets('a refused permission leaves it off with a hint', (tester) async {
@@ -97,7 +105,7 @@ void main() {
 
   testWidgets('a change of the plan reschedules', (tester) async {
     final app = await start(tester, stored: {timeKey: 8 * 60});
-    expect(app.notifications.pending.single.lines.first, 'Task b');
+    expect(app.notifications.pending.first.lines.first, 'Task b');
 
     // A more important task takes Friday and moves a to Saturday.
     final urgent = Task.create(
@@ -113,10 +121,12 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Saturday has a, b and c now; d moved on to Monday.
-    expect(app.notifications.pending.map((n) => n.lines), [
-      ['Task a', 'Task b', 'Task c'],
-      ['Task d'],
+    // Friday is e's now; Saturday has e (Catastrophic, left undone, goes
+    // first again), a and b.
+    expect(app.notifications.pending.first.lines, [
+      'Task e',
+      'Task a',
+      'Task b',
     ]);
   });
 
@@ -127,7 +137,7 @@ void main() {
     );
 
     expect(find.text('Ранкове сповіщення'), findsOneWidget);
-    expect(app.notifications.pending.single.title, 'Сьогодні: 3 завдання');
+    expect(app.notifications.pending.first.title, 'Сьогодні: 3 завдання');
     expect(app.notifications.channelName, 'План на ранок');
   });
 

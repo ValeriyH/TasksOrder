@@ -50,6 +50,17 @@ void main() {
     });
   });
 
+  testWidgets('the next days are what the app will show if nothing more is '
+      'done (D24)', (tester) async {
+    // The Plan screen takes a as done on Friday and has only b on Saturday;
+    // left undone, a is on Saturday's list too, after b, which waited a day.
+    final app = await AppHarness.start(tester, tasks: tasks.take(2).toList());
+
+    final week = days(app);
+    expect(week[0]['lines'], ['Task a']);
+    expect(week[1]['lines'], ['Task b', 'Task a']);
+  });
+
   testWidgets('a completion updates the widget', (tester) async {
     final app = await AppHarness.start(tester, tasks: tasks);
     final sent = app.homeWidget.payloads.length;

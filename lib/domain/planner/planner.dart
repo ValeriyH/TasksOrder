@@ -55,11 +55,23 @@ class Planner {
       // as one without a due date and stays in Focus instead (D18).
       // A release date in the past or today changes nothing (T-703).
       final release = task.notBefore;
+      final releaseOffset = release == null
+          ? 0
+          : _atLeastZero(today.daysUntil(release));
+      // Turns by waiting (D24): it waits from the later of its own start
+      // (null reads as today) and its release date, also one in the past.
+      final waiting = task.waitingSince;
+      var waitOffset = waiting == null ? 0 : today.daysUntil(waiting);
+      if (release != null) {
+        final released = today.daysUntil(release);
+        if (released > waitOffset) waitOffset = released;
+      }
       final candidate = _Candidate(
         task,
         overdue ? null : dueOffset,
-        release == null ? 0 : _atLeastZero(today.daysUntil(release)),
+        releaseOffset,
         weight: _weightOf(task, settings, maxWeight),
+        waitOffset: waitOffset,
       );
       if (task.isFocused || overdue) focus.add(candidate);
       if (task.recurrence != null && task.occurrenceDate != null) {
@@ -639,12 +651,29 @@ class Planner {
     return _compareAge(a, b);
   }
 
-  /// Pool order: effective priority, original priority (a boosted task joins
-  /// a tier but does not overtake that tier's own tasks), due date (none
-  /// last), then age.
+  /// Pool order, turns by waiting (D24, ADR-26): tasks of the own level 1
+  /// (Catastrophic) first, they never wait; then the score, the effective
+  /// priority less the days waited (lower first, no floor); then the own
+  /// priority (at an equal score the more important task goes first, and a
+  /// boosted task does not overtake the tier's own tasks); due date (none
+  /// last); then age.
+  ///
+  /// The score on the day `d` is `effectivePriority - (d - waitStart)`; `d`
+  /// is the same for every task of one sort, so the key compared is
+  /// `effectivePriority + waitOffset`. It changes only with the boost, and the
+  /// pool is re-sorted as rarely as without waiting. Tasks not released on
+  /// `d` are sorted too but skipped by the fill.
   static int _comparePool(_Candidate a, _Candidate b) {
-    var c = a.effectivePriority.compareTo(b.effectivePriority);
-    if (c != 0) return c;
+    final topA = a.task.priority == PriorityLabels.highest;
+    final topB = b.task.priority == PriorityLabels.highest;
+    if (topA != topB) return topA ? -1 : 1;
+    var c = 0;
+    if (!topA) {
+      c = (a.effectivePriority + a.waitOffset).compareTo(
+        b.effectivePriority + b.waitOffset,
+      );
+      if (c != 0) return c;
+    }
     c = a.task.priority.compareTo(b.task.priority);
     if (c != 0) return c;
     c = _compareNullsLast<num>(a.dueOffset, b.dueOffset);
@@ -713,14 +742,18 @@ class Planner {
             ghostDate: date,
             pinOffset: offset,
             weight: weight,
+            waitOffset: offset,
           );
         } else if (due != null) {
+          final release = today.daysUntil(previous) + 1;
           yield _Candidate(
             task,
             offset,
-            today.daysUntil(previous) + 1,
+            release,
             ghostDate: date,
             weight: weight,
+            // A ghost waits from its own release date (D24).
+            waitOffset: release,
           );
         } else {
           // Without dates of its own a repeat is gone once the next one is
@@ -733,6 +766,7 @@ class Planner {
             ghostDate: date,
             expiresOffset: today.daysUntil(rule.firstAfter(date)) - 1,
             weight: weight,
+            waitOffset: offset,
           );
         }
         previous = date;
@@ -809,6 +843,7 @@ class _Candidate {
     this.dueOffset,
     this.releaseOffset, {
     required this.weight,
+    required this.waitOffset,
     this.ghostDate,
     this.pinOffset,
     this.expiresOffset,
@@ -821,6 +856,11 @@ class _Candidate {
 
   /// The [Planner.effWeight] of the task, in half-slots (D21).
   final int weight;
+
+  /// Days from today to the day the task started waiting (D24): the later
+  /// of `Task.waitingSince` and the release; a ghost waits from its release.
+  /// Negative for a task that has been waiting since before today.
+  final int waitOffset;
 
   /// Skipped by the priority fill of an earlier day only because it did not
   /// fit what was left of it (D21).

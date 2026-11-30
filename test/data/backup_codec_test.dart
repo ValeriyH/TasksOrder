@@ -98,7 +98,7 @@ void main() {
     final json = jsonDecode(codec.encode(sample())) as Map<String, dynamic>;
 
     expect(json['app'], 'TasksOrder');
-    expect(json['version'], 6);
+    expect(json['version'], 7);
     expect(json['exportedAt'], '2026-11-13T08:30:15.250Z');
     expect(firstTask(json)['createdAt'], '2026-11-13T08:30:15.250Z');
   });
@@ -203,9 +203,72 @@ void main() {
 
   test('a backup of a newer format is told apart', () {
     expect(
-      () => codec.decode(changed((json) => json['version'] = 7)),
+      () => codec.decode(changed((json) => json['version'] = 8)),
       fails(BackupProblem.newerVersion),
     );
+  });
+
+  group('turns by waiting (format 7, T-1202)', () {
+    Backup waiting() {
+      final base = sample();
+      return Backup(
+        exportedAt: base.exportedAt,
+        settings: base.settings,
+        tasks: [
+          for (final task in base.tasks)
+            task.id == 'plain'
+                ? task.copyWith(waitingSince: LocalDate(2026, 11, 10))
+                : task,
+        ],
+        dayOverrides: base.dayOverrides,
+        agingAsOf: LocalDate(2026, 11, 13),
+      );
+    }
+
+    Map<String, dynamic> task(Map<String, dynamic> json, String id) =>
+        (json['tasks'] as List<dynamic>)
+            .cast<Map<String, dynamic>>()
+            .firstWhere((task) => task['id'] == id);
+
+    test('waitingSince and agingAsOf are read back', () {
+      final read = codec.decode(codec.encode(waiting()));
+
+      expect(read.agingAsOf, LocalDate(2026, 11, 13));
+      expect(read.tasks, waiting().tasks);
+      expect(
+        read.tasks.firstWhere((t) => t.id == 'plain').waitingSince,
+        LocalDate(2026, 11, 10),
+      );
+    });
+
+    test('written as days, left out when empty', () {
+      final json = jsonDecode(codec.encode(waiting())) as Map<String, dynamic>;
+
+      expect(json['agingAsOf'], '2026-11-13');
+      expect(task(json, 'plain')['waitingSince'], '2026-11-10');
+      expect(task(json, 'full').containsKey('waitingSince'), isFalse);
+      final empty = jsonDecode(codec.encode(sample())) as Map<String, dynamic>;
+      expect(empty.containsKey('agingAsOf'), isFalse);
+    });
+
+    test('a file of version 6 has none: waits since the restore', () {
+      final read = codec.decode(
+        changed((json) {
+          json['version'] = 6;
+          json.remove('agingAsOf');
+        }),
+      );
+
+      expect(read.agingAsOf, isNull);
+      expect(read.tasks.every((t) => t.waitingSince == null), isTrue);
+    });
+
+    test('a broken day is refused', () {
+      expect(
+        () => codec.decode(changed((json) => json['agingAsOf'] = '2026-13-01')),
+        fails(BackupProblem.notABackup),
+      );
+    });
   });
 
   group('allowed weekdays (format 6, T-1004)', () {

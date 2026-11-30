@@ -95,6 +95,13 @@ abstract class Task with _$Task {
     /// and never all seven: [setAllowedWeekdays] stores null for both. A pin
     /// beats it. The same for every instance of a series.
     Set<int>? allowedWeekdays,
+
+    /// The day the task started waiting for a place on today's list (D24,
+    /// ADR-26): the day it was created, or the day after the last day it was
+    /// on that list (the day rollover sets it). Each day of waiting raises
+    /// it one level in the priority fill. Null reads as today. Edits keep
+    /// it; the successor of a series starts its own.
+    LocalDate? waitingSince,
     @Default(TaskStatus.active) TaskStatus status,
 
     /// UTC; planner tie-breaker, older first.
@@ -139,10 +146,14 @@ abstract class Task with _$Task {
   /// The [title] is trimmed; a blank title, a [priority] outside 1..10 or a
   /// [weight] below 1 throws [ArgumentError]. Pass [id] only to get a
   /// predictable value in tests.
+  ///
+  /// [waitingSince] is the planning day of the creation (D24); without it
+  /// the task reads as waiting since today until the day rollover sets it.
   factory Task.create({
     required String title,
     required int priority,
     required DateTime now,
+    LocalDate? waitingSince,
     int weight = TaskSize.defaultWeight,
     LocalDate? dueDate,
     String? notes,
@@ -169,6 +180,7 @@ abstract class Task with _$Task {
       dueDate: dueDate,
       isFocused: isFocused,
       focusedAt: isFocused ? utc : null,
+      waitingSince: waitingSince,
       createdAt: utc,
       updatedAt: utc,
     );
@@ -382,6 +394,8 @@ abstract class Task with _$Task {
       notBefore: release,
       // The repeats of a series keep its allowed days (D23).
       allowedWeekdays: allowedWeekdays,
+      // A new task: it waits from its creation (and its release, D24).
+      waitingSince: today,
       createdAt: utc,
       updatedAt: utc,
       recurrence: rule,

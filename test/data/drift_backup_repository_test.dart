@@ -5,6 +5,7 @@ import 'package:tasks_order/data/repository/drift_backup_repository.dart';
 import 'package:tasks_order/data/repository/drift_day_override_repository.dart';
 import 'package:tasks_order/data/repository/drift_settings_repository.dart';
 import 'package:tasks_order/data/repository/drift_task_repository.dart';
+import 'package:tasks_order/data/repository/drift_waiting_repository.dart';
 import 'package:tasks_order/domain/model/backup.dart';
 import 'package:tasks_order/domain/model/day_override.dart';
 import 'package:tasks_order/domain/model/local_date.dart';
@@ -169,5 +170,56 @@ void main() {
     );
 
     expect(await tasks.getById('a'), original);
+  });
+
+  group('turns by waiting (D24, T-1202)', () {
+    test('agingAsOf and waitingSince go into the backup and back', () async {
+      final waiting = DriftWaitingRepository(db);
+      final created = task('a').copyWith(waitingSince: LocalDate(2026, 11, 10));
+      await tasks.upsert(created, created.createdAt);
+      await waiting.rollover(LocalDate(2026, 11, 12));
+
+      final backup = await backups.read(later);
+      expect(backup.agingAsOf, LocalDate(2026, 11, 12));
+      expect(backup.tasks.single.waitingSince, isNotNull);
+
+      await backups.replaceAll(
+        const BackupCodec().decode(const BackupCodec().encode(backup)),
+        later,
+      );
+      expect(await waiting.watchAgingAsOf().first, LocalDate(2026, 11, 12));
+      expect(
+        (await tasks.getById('a'))!.waitingSince,
+        backup.tasks.single.waitingSince,
+      );
+    });
+
+    test('75. a backup of version 6: every active task waits since the day '
+        'of the restore', () async {
+      final waiting = DriftWaitingRepository(db);
+      await waiting.rollover(LocalDate(2026, 11, 1));
+      final restored = [
+        task('a'),
+        task('b', minute: 1).complete(later, onPlan: false),
+      ];
+      // A file before version 7: no agingAsOf, no waitingSince.
+      await backups.replaceAll(
+        Backup(
+          exportedAt: t0,
+          settings: Settings(),
+          tasks: restored,
+          dayOverrides: const [],
+        ),
+        later,
+      );
+      expect(await waiting.watchAgingAsOf().first, isNull);
+
+      final restoreDay = LocalDate(2026, 11, 14);
+      await waiting.rollover(restoreDay);
+
+      expect((await tasks.getById('a'))!.waitingSince, restoreDay);
+      expect((await tasks.getById('b'))!.waitingSince, isNull);
+      expect(await waiting.watchAgingAsOf().first, restoreDay);
+    });
   });
 }

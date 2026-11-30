@@ -21,6 +21,9 @@ class BackupCodec {
 
   /// Format version this app writes, and the highest one it reads.
   ///
+  /// 7: a task may carry `waitingSince` and the file `agingAsOf` (D24,
+  /// T-1202), both left out when empty; the version went up so that an
+  /// older app refuses the file instead of losing the waiting.
   /// 6: a task may carry `allowedWeekdays` (D23, T-1004), left out for a
   /// task without the limit; the version went up so that an older app
   /// refuses the file instead of planning such a task on any day.
@@ -34,12 +37,13 @@ class BackupCodec {
   /// dropping the rules. 2: a priority is a level of the ten-level table
   /// (ADR-17). 1: it was the position in the scale of the file,
   /// `1..priorityScale`; read as the level that stands at that position.
-  static const version = 6;
+  static const version = 7;
 
   String encode(Backup backup) => const JsonEncoder.withIndent('  ').convert({
     'app': appName,
     'version': version,
     'exportedAt': _instant(backup.exportedAt),
+    'agingAsOf': ?backup.agingAsOf?.toIso(),
     'settings': _settings(backup.settings),
     'tasks': [for (final task in backup.tasks) _task(task)],
     'dayOverrides': [
@@ -102,6 +106,9 @@ class BackupCodec {
         settings: settings,
         tasks: tasks,
         dayOverrides: overrides,
+        // A file before version 7 has none: the day rollover pass after the
+        // restore starts every active task waiting on that day.
+        agingAsOf: _readDate(json['agingAsOf']),
       );
     } on BackupFormatException {
       rethrow;
@@ -161,6 +168,7 @@ class BackupCodec {
     'focusedAt': ?_instantOrNull(task.focusedAt),
     'pinnedDate': ?task.pinnedDate?.toIso(),
     'notBefore': ?task.notBefore?.toIso(),
+    'waitingSince': ?task.waitingSince?.toIso(),
     'allowedWeekdays': ?switch (task.allowedWeekdays) {
       final days? => WeekdaySetConverter.toJson(days),
       null => null,
@@ -229,6 +237,7 @@ class BackupCodec {
       pinnedDate: _readDate(json['pinnedDate']),
       notBefore: _readDate(json['notBefore']),
       allowedWeekdays: allowedWeekdays,
+      waitingSince: _readDate(json['waitingSince']),
       status: status,
       createdAt: _readInstant(json['createdAt'])!,
       updatedAt: _readInstant(json['updatedAt'])!,

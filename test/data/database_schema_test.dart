@@ -5,6 +5,7 @@ import 'package:drift/native.dart';
 import 'package:drift_dev/api/migrations_native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tasks_order/data/db/database.dart';
+import 'package:tasks_order/data/repository/drift_waiting_repository.dart';
 import 'package:tasks_order/domain/model/local_date.dart';
 import 'package:tasks_order/domain/model/settings.dart';
 import 'package:tasks_order/domain/model/task.dart' show TaskStatus;
@@ -15,6 +16,7 @@ import 'generated_migrations/schema_v2.dart' as v2;
 import 'generated_migrations/schema_v3.dart' as v3;
 import 'generated_migrations/schema_v4.dart' as v4;
 import 'generated_migrations/schema_v5.dart' as v5;
+import 'generated_migrations/schema_v6.dart' as v6;
 import 'test_database.dart';
 
 void main() {
@@ -43,8 +45,8 @@ void main() {
     updatedAt: DateTime.utc(2026, 11, 13, 8),
   );
 
-  test('schema version is 6', () {
-    expect(db.schemaVersion, 6);
+  test('schema version is 7', () {
+    expect(db.schemaVersion, 7);
   });
 
   group('migration 1 -> 2: priorities become levels (ADR-17)', () {
@@ -133,7 +135,7 @@ void main() {
 
       final db = AppDatabase(schema.newConnection());
       addTearDown(db.close);
-      await verifier.migrateAndValidate(db, 6);
+      await verifier.migrateAndValidate(db, 7);
 
       final row = await db.select(db.tasks).getSingle();
       expect(row.title, 'Pay the bill');
@@ -151,7 +153,7 @@ void main() {
       final db = AppDatabase(schema.newConnection());
       addTearDown(db.close);
 
-      await verifier.migrateAndValidate(db, 6);
+      await verifier.migrateAndValidate(db, 7);
     });
   });
 
@@ -174,7 +176,7 @@ void main() {
 
         final db = AppDatabase(schema.newConnection());
         addTearDown(db.close);
-        await verifier.migrateAndValidate(db, 6);
+        await verifier.migrateAndValidate(db, 7);
 
         final row = await db.select(db.tasks).getSingle();
         expect(row.status, TaskStatus.done);
@@ -203,7 +205,7 @@ void main() {
 
       final db = AppDatabase(schema.newConnection());
       addTearDown(db.close);
-      await verifier.migrateAndValidate(db, 6);
+      await verifier.migrateAndValidate(db, 7);
 
       final rows = await db.select(db.tasks).get();
       expect([for (final row in rows) row.weight], [2, 2]);
@@ -215,7 +217,7 @@ void main() {
       final db = AppDatabase(schema.newConnection());
       addTearDown(db.close);
 
-      await verifier.migrateAndValidate(db, 6);
+      await verifier.migrateAndValidate(db, 7);
     });
   });
 
@@ -236,7 +238,7 @@ void main() {
 
       final db = AppDatabase(schema.newConnection());
       addTearDown(db.close);
-      await verifier.migrateAndValidate(db, 6);
+      await verifier.migrateAndValidate(db, 7);
 
       final rows = await db.select(db.tasks).get();
       expect([for (final row in rows) row.allowedWeekdays], [null, null]);
@@ -249,7 +251,80 @@ void main() {
       final db = AppDatabase(schema.newConnection());
       addTearDown(db.close);
 
-      await verifier.migrateAndValidate(db, 6);
+      await verifier.migrateAndValidate(db, 7);
+    });
+  });
+
+  group('migration 6 -> 7: turns by waiting (D24, T-1202)', () {
+    final verifier = SchemaVerifier(GeneratedHelper());
+
+    test('a schema 6 database opens as 7 with nothing set', () async {
+      final schema = await verifier.schemaAt(6);
+      final old = v6.DatabaseAtV6(schema.newConnection());
+      final created = DateTime.utc(2026, 11, 1, 8).millisecondsSinceEpoch;
+      final done = DateTime.utc(2026, 11, 10, 8).millisecondsSinceEpoch;
+      await old.customStatement(
+        'INSERT INTO settings (id, updated_at) VALUES (1, 0)',
+      );
+      await old.customStatement(
+        'INSERT INTO tasks (id, title, priority, weight, status, created_at, '
+        'updated_at, completed_at) VALUES '
+        "('a', 'Pay the bill', 3, 2, 0, $created, $created, NULL), "
+        "('b', 'Roof', 2, 2, 1, $created, $done, $done)",
+      );
+      await old.close();
+
+      final db = AppDatabase(schema.newConnection());
+      addTearDown(db.close);
+      await verifier.migrateAndValidate(db, 7);
+
+      final rows = await db.select(db.tasks).get();
+      expect([for (final row in rows) row.waitingSince], [null, null]);
+      expect((await db.select(db.settingsTable).getSingle()).agingAsOf, null);
+    });
+
+    test('75. the first pass after the upgrade: every active task waits '
+        'since that day', () async {
+      final schema = await verifier.schemaAt(6);
+      final old = v6.DatabaseAtV6(schema.newConnection());
+      final created = DateTime.utc(2026, 11, 1, 8).millisecondsSinceEpoch;
+      final done = DateTime.utc(2026, 11, 10, 8).millisecondsSinceEpoch;
+      await old.customStatement(
+        'INSERT INTO settings (id, updated_at) VALUES (1, 0)',
+      );
+      await old.customStatement(
+        'INSERT INTO tasks (id, title, priority, weight, status, created_at, '
+        'updated_at, completed_at) VALUES '
+        "('a', 'Pay the bill', 3, 2, 0, $created, $created, NULL), "
+        "('b', 'Roof', 2, 2, 1, $created, $done, $done)",
+      );
+      await old.close();
+
+      final db = AppDatabase(schema.newConnection());
+      addTearDown(db.close);
+      final upgradeDay = LocalDate(2026, 11, 20);
+      await DriftWaitingRepository(db).rollover(upgradeDay);
+
+      final rows = await (db.select(
+        db.tasks,
+      )..orderBy([(t) => OrderingTerm.asc(t.id)])).get();
+      // Not the creation day: the old tasks do not jump to the top.
+      expect(rows[0].waitingSince, upgradeDay);
+      expect(rows[0].updatedAt, DateTime.utc(2026, 11, 1, 8));
+      // A done task does not wait.
+      expect(rows[1].waitingSince, isNull);
+      expect(
+        (await db.select(db.settingsTable).getSingle()).agingAsOf,
+        upgradeDay,
+      );
+    });
+
+    test('schema 1 migrates to 7 in one go', () async {
+      final schema = await verifier.schemaAt(1);
+      final db = AppDatabase(schema.newConnection());
+      addTearDown(db.close);
+
+      await verifier.migrateAndValidate(db, 7);
     });
   });
 
@@ -277,6 +352,7 @@ void main() {
         'series_id': 'TEXT',
         'occurrence_date': 'TEXT',
         'allowed_weekdays': 'TEXT',
+        'waiting_since': 'TEXT',
       });
     });
 
@@ -291,6 +367,7 @@ void main() {
         'urgency_near_days': 'INTEGER NOT NULL',
         'focus_visible_limit': 'INTEGER NOT NULL',
         'day_start_hour': 'INTEGER NOT NULL',
+        'aging_as_of': 'TEXT',
         'updated_at': 'INTEGER NOT NULL',
       });
     });
@@ -334,6 +411,7 @@ void main() {
       expect(row.urgencyNearDays, defaults.urgencyNearDays);
       expect(row.focusVisibleLimit, defaults.focusVisibleLimit);
       expect(row.dayStartHour, defaults.dayStartHour);
+      expect(row.agingAsOf, isNull);
       expect(row.updatedAt, AppDatabase.seedTimestamp);
     });
 
@@ -365,6 +443,7 @@ void main() {
       expect(row.pinnedDate, isNull);
       expect(row.notBefore, isNull);
       expect(row.allowedWeekdays, isNull);
+      expect(row.waitingSince, isNull);
       expect(row.completedAt, isNull);
       expect(row.deletedAt, isNull);
     });
@@ -389,6 +468,7 @@ void main() {
         completedOnPlan: true,
         deletedAt: at,
         allowedWeekdays: const {3, 4},
+        waitingSince: LocalDate(2026, 11, 12),
       );
       await db.into(db.tasks).insert(written);
 

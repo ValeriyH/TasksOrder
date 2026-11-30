@@ -19,8 +19,9 @@ NotificationScheduler notificationScheduler(Ref ref) =>
 /// What the morning notification should look like for the next week
 /// (T-501): empty when it is off, null while the plan is loading.
 ///
-/// Derived from the plan like everything else (D2); `TasksOrderApp` hands
-/// every new value to the [NotificationScheduler].
+/// Derived from the plan as seen outside the app (`untouchedPlanProvider`,
+/// D2, D24), like the widget; `TasksOrderApp` hands every new value to the
+/// [NotificationScheduler].
 @Riverpod(keepAlive: true)
 MorningSchedule? morningSchedule(Ref ref) {
   final time = ref.watch(
@@ -31,7 +32,7 @@ MorningSchedule? morningSchedule(Ref ref) {
     return MorningSchedule(const [], channelName: l10n.notificationChannel);
   }
 
-  final plan = ref.watch(planProvider).value;
+  final plan = ref.watch(untouchedPlanProvider);
   final tasks = ref.watch(allTasksProvider).value;
   final settings = ref.watch(settingsProvider).value;
   if (plan == null || tasks == null || settings == null) return null;

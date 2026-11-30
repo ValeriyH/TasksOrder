@@ -138,7 +138,13 @@ class _TaskEditScreenState extends ConsumerState<TaskEditScreen> {
     final notes = _notes.text.trim();
     final base =
         _original ??
-        Task.create(title: _title.text, priority: priority, now: now);
+        Task.create(
+          title: _title.text,
+          priority: priority,
+          now: now,
+          // It waits from the day it was created (D24); edits keep it.
+          waitingSince: today,
+        );
     var task = base
         .copyWith(
           title: _title.text.trim(),

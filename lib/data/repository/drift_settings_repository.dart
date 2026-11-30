@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart';
 import 'package:tasks_order/data/db/database.dart';
 import 'package:tasks_order/domain/model/settings.dart';
 import 'package:tasks_order/domain/repository/settings_repository.dart';
@@ -14,27 +15,30 @@ class DriftSettingsRepository implements SettingsRepository {
   Stream<Settings> watch() =>
       (_db.select(_db.settingsTable)..where((t) => t.id.equals(_rowId)))
           .watchSingleOrNull()
-          .map((row) => row == null ? Settings() : _toDomain(row));
+          .map((row) => row == null ? Settings() : toDomain(row));
 
+  /// Writes the planning settings only: `aging_as_of` (D24) in the same row
+  /// belongs to the day rollover pass and is left as it is.
   @override
   Future<void> save(Settings settings, DateTime now) => _db
       .into(_db.settingsTable)
       .insertOnConflictUpdate(
-        SettingsRow(
-          id: _rowId,
-          priorityScale: settings.priorityScale,
-          weeklyCapacity: settings.weeklyCapacity,
-          maxOverflowPerDay: settings.maxOverflowPerDay,
-          planningHorizonDays: settings.planningHorizonDays,
-          urgencySoonDays: settings.urgencySoonDays,
-          urgencyNearDays: settings.urgencyNearDays,
-          focusVisibleLimit: settings.focusVisibleLimit,
-          dayStartHour: settings.dayStartHour,
-          updatedAt: now,
+        SettingsTableCompanion(
+          id: const Value(_rowId),
+          priorityScale: Value(settings.priorityScale),
+          weeklyCapacity: Value(settings.weeklyCapacity),
+          maxOverflowPerDay: Value(settings.maxOverflowPerDay),
+          planningHorizonDays: Value(settings.planningHorizonDays),
+          urgencySoonDays: Value(settings.urgencySoonDays),
+          urgencyNearDays: Value(settings.urgencyNearDays),
+          focusVisibleLimit: Value(settings.focusVisibleLimit),
+          dayStartHour: Value(settings.dayStartHour),
+          updatedAt: Value(now),
         ),
       );
 
-  static Settings _toDomain(SettingsRow row) => Settings(
+  /// The planning settings of [row].
+  static Settings toDomain(SettingsRow row) => Settings(
     priorityScale: row.priorityScale,
     weeklyCapacity: row.weeklyCapacity,
     maxOverflowPerDay: row.maxOverflowPerDay,

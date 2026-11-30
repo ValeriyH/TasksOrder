@@ -56,8 +56,9 @@ final class MorningDigest {
 /// nothing planned (a rest day): there is nothing to tell. A day further than
 /// the plan horizon is not known and not scheduled.
 ///
-/// The days after today are a forecast: if today's tasks are not done they
-/// move on and the forecast changes, which the next run of the app corrects.
+/// [plan] is the plan as seen outside the app (`daysIfUntouched`): the days
+/// after today are what the app will show then if nothing more is done (D24).
+/// A completion changes them, and the app schedules again.
 List<MorningDigest> morningDigests({
   required Plan plan,
   required Map<String, Task> tasksById,

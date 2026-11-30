@@ -245,6 +245,8 @@ void main() {
       expect(task.pinnedDate, today);
       expect(task.isFocused, isTrue);
       expect(task.focusedAt, now.toUtc());
+      // It waits from the day it was created (D24).
+      expect(task.waitingSince, today);
     });
 
     testWidgets('the priorities follow the scale of the settings', (
@@ -283,6 +285,7 @@ void main() {
       dueDate: LocalDate(2026, 11, 18),
       isFocused: true,
       now: created,
+      waitingSince: LocalDate(2026, 11, 5),
     ).copyWith(pinnedDate: LocalDate(2026, 11, 16));
 
     testWidgets('the fields show the stored values', (tester) async {
@@ -330,6 +333,8 @@ void main() {
       expect(task.focusedAt, isNull);
       expect(task.createdAt, created.toUtc());
       expect(task.updatedAt, now.toUtc());
+      // Edits do not reset the waiting (D24).
+      expect(task.waitingSince, LocalDate(2026, 11, 5));
     });
 
     testWidgets('saving without changes keeps the Focus time', (tester) async {

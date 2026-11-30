@@ -7,16 +7,19 @@ import 'package:tasks_order/data/db/database.dart';
 import 'package:tasks_order/data/repository/drift_day_override_repository.dart';
 import 'package:tasks_order/data/repository/drift_settings_repository.dart';
 import 'package:tasks_order/data/repository/drift_task_repository.dart';
+import 'package:tasks_order/data/repository/drift_waiting_repository.dart';
 import 'package:tasks_order/domain/model/day_override.dart';
 import 'package:tasks_order/domain/model/local_date.dart';
 import 'package:tasks_order/domain/model/plan.dart';
 import 'package:tasks_order/domain/model/series.dart';
 import 'package:tasks_order/domain/model/settings.dart';
 import 'package:tasks_order/domain/model/task.dart';
+import 'package:tasks_order/domain/planner/days_ahead.dart';
 import 'package:tasks_order/domain/planner/planner.dart';
 import 'package:tasks_order/domain/repository/day_override_repository.dart';
 import 'package:tasks_order/domain/repository/settings_repository.dart';
 import 'package:tasks_order/domain/repository/task_repository.dart';
+import 'package:tasks_order/domain/repository/waiting_repository.dart';
 
 part 'providers.g.dart';
 
@@ -46,6 +49,10 @@ SettingsRepository settingsRepository(Ref ref) =>
 @Riverpod(keepAlive: true)
 DayOverrideRepository dayOverrideRepository(Ref ref) =>
     DriftDayOverrideRepository(ref.watch(databaseProvider));
+
+@Riverpod(keepAlive: true)
+WaitingRepository waitingRepository(Ref ref) =>
+    DriftWaitingRepository(ref.watch(databaseProvider));
 
 /// Active and done tasks, without the Trash.
 ///
@@ -141,17 +148,53 @@ Set<String> olderCompletionIds(Ref ref) {
   return Series.olderCompletions(tasks);
 }
 
+/// The day the waiting of the tasks is processed up to (D24, ADR-26); null
+/// before the first day rollover pass.
+@Riverpod(keepAlive: true)
+Stream<LocalDate?> agingAsOf(Ref ref) =>
+    ref.watch(waitingRepositoryProvider).watchAgingAsOf();
+
+/// The day rollover pass of turns by waiting (D24, ADR-26, T-1203): runs at
+/// start, when the day changes and when the processed day goes back (a
+/// restore), until [agingAsOfProvider] is today or later. The plan watches
+/// it, so whatever needs the plan starts it.
+@Riverpod(keepAlive: true)
+Future<void> waitingPass(Ref ref) async {
+  final today = ref.watch(todayProvider).value;
+  final processed = ref.watch(agingAsOfProvider);
+  if (today == null || !processed.hasValue) return;
+  final asOf = processed.value;
+  if (asOf != null && asOf >= today) return;
+  await ref.read(waitingRepositoryProvider).rollover(today);
+}
+
+/// Whether the waiting of the tasks is processed up to [today] (D24): the
+/// plan, and so the widget cache and the notifications, wait for it, so no
+/// frame shows the order of a day that has passed.
+bool _waitingReady(LocalDate? asOf, LocalDate today) =>
+    asOf != null && asOf >= today;
+
 /// The plan (ADR-1: derived, never stored). Recomputed when tasks, settings,
-/// overrides or the day change; loading until all four have arrived.
+/// overrides or the day change; loading until all four have arrived and the
+/// day rollover pass of turns by waiting has run for the day (D24).
 @Riverpod(keepAlive: true)
 AsyncValue<Plan> plan(Ref ref) {
   final tasks = ref.watch(allTasksProvider);
   final settings = ref.watch(settingsProvider);
   final overrides = ref.watch(dayOverridesProvider);
   final today = ref.watch(todayProvider);
+  final pass = ref.watch(waitingPassProvider);
+  final processed = ref.watch(agingAsOfProvider);
 
   // An input that failed after it had a value keeps that value.
-  for (final AsyncValue<Object> input in [tasks, settings, overrides, today]) {
+  for (final AsyncValue<Object?> input in [
+    tasks,
+    settings,
+    overrides,
+    today,
+    pass,
+    processed,
+  ]) {
     if (input.hasError && !input.hasValue) {
       return AsyncError(input.error!, input.stackTrace!);
     }
@@ -163,7 +206,8 @@ AsyncValue<Plan> plan(Ref ref) {
   if (allTasks == null ||
       currentSettings == null ||
       currentOverrides == null ||
-      currentDay == null) {
+      currentDay == null ||
+      !_waitingReady(processed.value, currentDay)) {
     return const AsyncLoading();
   }
 
@@ -179,6 +223,33 @@ AsyncValue<Plan> plan(Ref ref) {
         today: currentDay,
         settings: currentSettings,
       ),
+    ),
+  );
+}
+
+/// The plan as it is seen outside the app (D2, D24): today as planned, each
+/// later day as the app will show it on that day if nothing more is done
+/// (`daysIfUntouched`), for eight days (the morning notification of the
+/// seventh day may fall on the eighth plan day before the day start). The
+/// home-screen widget and the morning notification take their days from it,
+/// so the widget does not change when the app is opened on a new day.
+/// Null while the plan is loading.
+@Riverpod(keepAlive: true)
+Plan? untouchedPlan(Ref ref) {
+  final plan = ref.watch(planProvider).value;
+  final tasks = ref.watch(allTasksProvider).value;
+  final settings = ref.watch(settingsProvider).value;
+  final overrides = ref.watch(dayOverridesProvider).value;
+  if (plan == null || tasks == null || settings == null || overrides == null) {
+    return null;
+  }
+  return plan.copyWith(
+    days: daysIfUntouched(
+      plan: plan,
+      tasks: tasks,
+      settings: settings,
+      overrides: overrides,
+      days: 8,
     ),
   );
 }

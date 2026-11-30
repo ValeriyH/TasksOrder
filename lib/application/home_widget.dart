@@ -25,13 +25,15 @@ const homeWidgetFormat = 2;
 /// The cache the home-screen widget draws from (T-601, ADR-22), as the JSON
 /// text that goes to the Android side; null while the plan is loading.
 ///
-/// Derived from the plan (D2); `TasksOrderApp` hands every new value to the
+/// Derived from the plan as seen outside the app (`untouchedPlanProvider`,
+/// D2, D24): the days after today are what the app will show then if
+/// nothing more is done. `TasksOrderApp` hands every new value to the
 /// [HomeScreenWidget]. A string compares by value, so an unchanged plan does
 /// not redraw the widget.
 @Riverpod(keepAlive: true)
 String? homeWidgetPayload(Ref ref) {
   final l10n = ref.watch(appLocalizationsProvider);
-  final plan = ref.watch(planProvider).value;
+  final plan = ref.watch(untouchedPlanProvider);
   final tasks = ref.watch(allTasksProvider).value;
   final settings = ref.watch(settingsProvider).value;
   if (plan == null || tasks == null || settings == null) return null;

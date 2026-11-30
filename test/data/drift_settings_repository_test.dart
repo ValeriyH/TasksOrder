@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tasks_order/data/db/database.dart';
 import 'package:tasks_order/data/repository/drift_settings_repository.dart';
+import 'package:tasks_order/data/repository/drift_waiting_repository.dart';
+import 'package:tasks_order/domain/model/local_date.dart';
 import 'package:tasks_order/domain/model/settings.dart';
 
 import 'test_database.dart';
@@ -30,6 +32,15 @@ void main() {
 
   test('a fresh database gives the defaults', () async {
     expect(await repo.watch().first, Settings());
+  });
+
+  test('saving leaves the day of the waiting pass alone (D24)', () async {
+    final waiting = DriftWaitingRepository(db);
+    await waiting.rollover(LocalDate(2026, 11, 13));
+
+    await repo.save(custom, t1);
+
+    expect(await waiting.watchAgingAsOf().first, LocalDate(2026, 11, 13));
   });
 
   test('saved settings are read back with every field', () async {

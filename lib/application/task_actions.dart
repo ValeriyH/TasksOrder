@@ -37,6 +37,8 @@ class TaskActions {
         title: title,
         priority: priority,
         now: now,
+        // It waits from the day it was added (D24).
+        waitingSince: _today() ?? LocalDate.fromDateTime(now.toLocal()),
       ).copyWith(pinnedDate: pinnedDate),
       now,
     );
