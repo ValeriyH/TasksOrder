@@ -147,6 +147,18 @@ void main() {
       expect(chipTexts(tester), ['priority', 'Pinned']);
     });
 
+    testWidgets('the pin chip is marked like "+ Over plan"', (tester) async {
+      await pump(
+        tester,
+        card(testTask('a', pinnedDate: today.addDays(1)), showPinDate: false),
+      );
+
+      final label = tester.widget<Text>(find.text('Pinned'));
+      expect(label.style?.color, AppColors.light.metaExtra);
+      final icon = tester.widget<Icon>(find.byIcon(Icons.push_pin_outlined));
+      expect(icon.color, AppColors.light.metaExtra);
+    });
+
     testWidgets('"Pinned to" its date in Ukrainian (T-911)', (tester) async {
       await pump(
         tester,

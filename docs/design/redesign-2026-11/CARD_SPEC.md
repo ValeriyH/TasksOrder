@@ -81,7 +81,7 @@
 | Пріоритет «Критичний» (не виконано) | `priority == critical && !isDone` | `priorities[critical].background` | `priorities[critical].foreground` | крапка `priorityDot[critical]` + «Критичний» |
 | Понад план | задача понад місткість дня | `neutralChipBg` | `metaExtra` | «+ Понад план», без іконки |
 | Фокус | `focusedAt != null`, **крім «Сьогодні»** (там є секція «Фокус») | `neutralChipBg` | `metaText` | `center_focus_strong_outlined` + «Фокус» |
-| Закріплено | `pinnedDate != null` | `neutralChipBg` | `metaText` | `push_pin_outlined` + «Закріплено» |
+| Закріплено | `pinnedDate != null` | `neutralChipBg` | `metaExtra` (пін перебиває пріоритети, тож виділений, як «Понад план») | `push_pin_outlined` + «Закріплено» |
 | Повтор | `recurrence != null` | `neutralChipBg` | `metaText` | `repeat` + текст правила («Щомісяця», «Пн, Ср, Пт») |
 | План | «Завдання»: завжди; «Сьогодні»: лише фокус-задачі, заплановані не на сьогодні | `neutralChipBg` | `metaText` | `calendar_today_outlined` + «На пн, 16 лист.» / «На сьогодні» / «Пізніше» |
 

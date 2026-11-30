@@ -150,6 +150,8 @@ class TaskCard extends StatelessWidget {
               ? l10n.pinnedTo(shortDate(context, pinned))
               : l10n.reasonPinned,
           icon: Icons.push_pin_outlined,
+          // A pin overrides every priority: marked like "+ Over plan".
+          tone: ChipTone.extra,
           slot: ChipSlot.pinned,
         ),
       if (rule != null)
@@ -572,10 +574,10 @@ class TaskDoneButton extends StatelessWidget {
 /// How a [TaskChip] is coloured (card v2 of T-1103): quiet chips are grey
 /// with [AppColors.metaText]; only "At risk" stays loud.
 enum ChipTone {
-  /// Focus, pin, repeat, planned day, size, days, paused, from, reasons.
+  /// Focus, repeat, planned day, size, days, paused, from, reasons.
   neutral,
 
-  /// Over plan: the text in [AppColors.metaExtra] on the grey chip.
+  /// Over plan and pin: the text in [AppColors.metaExtra] on the grey chip.
   extra,
 
   /// At risk: red.
