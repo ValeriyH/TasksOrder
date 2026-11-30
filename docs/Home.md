@@ -18,4 +18,4 @@ Flutter app (Android first; Windows and web for development) that takes an unsor
 - `archive/` — [[History]] (what each milestone built) and [[Superseded decisions]]; read only when the history matters
 
 ## Status
-- **2026-11-30, 0.9.0+18**: M0–M12 done (planner, data, all screens, recurring tasks, redesign, task size, allowed days, tuning, turns by waiting; widget and morning notification). 930 tests. Next: owner's choice (parking lot in [[06 Task Backlog]]); M12 waits to be closed into [[History]].
+- **2026-11-30, 0.9.1+19**: M0–M12 done (planner, data, all screens, recurring tasks, redesign, task size, allowed days, tuning, turns by waiting; widget and morning notification); 0.9.1 marks the pin chip in amber. 932 tests. Next: owner's choice (parking lot in [[06 Task Backlog]]); M12 waits to be closed into [[History]].

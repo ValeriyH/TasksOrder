@@ -21,7 +21,7 @@ Each milestone ends with a walkthrough on the emulator (the phone gets releases 
 | M11 — Tuning | 0.8.0, 0.8.1 | Swipe to pin, quick add options, quiet card, notes on the card, widget dots |
 | M12 — Turns by waiting | 0.9.0 | A waiting task rises a level a day, an undone one gives way (D24) |
 
-Current release: **0.9.0+18** (2026-11-30, M12). Next: owner's choice (parking lot in [[06 Task Backlog]]). What each milestone built, and why, is in [[History]].
+Current release: **0.9.1+19** (2026-11-30, M12 + amber pin mark). Next: owner's choice (parking lot in [[06 Task Backlog]]). What each milestone built, and why, is in [[History]].
 
 ## Cycle
 1. Plan the milestone with the owner (decisions D… in [[01 Brainstorm]], ADRs in [[02 Architecture]]), split it into tasks in [[06 Task Backlog]].

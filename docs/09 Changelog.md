@@ -6,6 +6,9 @@ created: 2026-11-14
 
 Versions of the app as in `version:` of `pubspec.yaml` (`name+build`). The build number grows with every APK installed over an older one (ADR-15).
 
+## 0.9.1+19 — 2026-11-30
+- **The pin mark** on a card is amber, like "+ Over plan": a pin goes ahead of every priority, so it stands out among the grey marks. A done card stays all grey.
+
 ## 0.9.0+18 — 2026-11-30 (M12)
 - **Turns by waiting** (D24, ADR-26): a task waiting for its day rises one level for every day it waits, so important tasks that keep coming no longer push a low one back for ever: a Low task gets ahead of a High one after waiting 4 days longer. A task that was on today's list starts again from its own level the next day, done or not, so one task left undone makes room for the others now and then instead of holding the day. Catastrophic tasks never wait and always go first. Pins, deadlines and Focus work as before; editing a task keeps its waiting.
 - **The widget and the morning notification** show each coming day as the app will show it then if nothing more is done (a task left undone today is still there tomorrow), so the widget no longer changes when the app is opened on a new day.
