@@ -12,6 +12,9 @@
 .swiftpm/
 migrate_working_dir/
 
+# Release APKs kept locally (see "Releases" in AGENTS.md)
+/releases/
+
 # IntelliJ related
 *.iml
 *.ipr

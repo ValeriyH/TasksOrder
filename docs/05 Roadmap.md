@@ -26,7 +26,7 @@ Current release: **0.9.1+19** (2026-11-30, M12 + amber pin mark). Next: owner's 
 ## Cycle
 1. Plan the milestone with the owner (decisions D… in [[01 Brainstorm]], ADRs in [[02 Architecture]]), split it into tasks in [[06 Task Backlog]].
 2. Per task: test first for domain and data code; implement; `dart format lib test`, `flutter analyze`, `flutter test` clean; tick the task with its notes line.
-3. At the milestone end: walkthrough on the emulator (release APK over the previous one, light and dark, uk and en), both user guides, [[09 Changelog]], version in `pubspec.yaml`, status in [[Home]].
+3. At the milestone end: walkthrough on the emulator (release APK over the previous one, light and dark, uk and en), both user guides, [[09 Changelog]], version in `pubspec.yaml`, status in [[Home]]; the release APK goes to `releases/TasksOrder-<version>.apk` (git-ignored).
 4. Close the milestone: summary to [[History]], lessons to "Gotchas" in [[02 Architecture]], ideas to the parking lot; the backlog keeps only open work.
 
 ## Risks

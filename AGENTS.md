@@ -11,4 +11,5 @@
 - Keep `docs/` lean: it describes the app as it is. Closed work leaves the backlog at the end of a milestone (summary to `docs/archive/History.md`, toolchain lessons to "Gotchas" in `02 Architecture.md`, ideas to the parking lot); see "Cycle" in `docs/05 Roadmap.md`. Replaced decisions go to `docs/archive/Superseded decisions.md`.
 - `docs/archive/` is history: do not read it for ordinary work, only when the reason behind something matters. `docs/design/` is read only for UI work (its README says what is current).
 - `Readme.txt` is the owner's scratchpad: do not edit it.
+- Releases: `flutter build apk --release` (signed with the release key, ADR-15), then move `build/app/outputs/flutter-apk/app-release.apk` to `releases/TasksOrder-<version>.apk`, `<version>` as in `pubspec.yaml` (e.g. `TasksOrder-0.9.1+19.apk`). `releases/` is git-ignored; old APKs stay there.
 - Before calling a task done: `dart format lib test`, `flutter analyze` clean, `flutter test` green (CI checks all three).
